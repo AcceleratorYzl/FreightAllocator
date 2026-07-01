@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>头程计算器 - 单品头程分摊（箱规驱动·可搜索SKU/ASIN）</title>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+    <style>
+        * { box-sizing: border-box; font-family: system-ui, 'Segoe UI', 'Roboto', 'Helvetica Neue', sans-serif; }
+        body { background: #f0f2f5; margin: 0; padding: 24px 20px; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+        .calculator-container { max-width: 1580px; width: 100%; background: white; border-radius: 28px; box-shadow: 0 20px 35px -12px rgba(0,0,0,0.15); overflow-x: auto; padding: 20px 24px 32px; transition: all 0.2s; }
+        h1 { font-size: 1.8rem; font-weight: 600; margin: 0 0 0.25rem 0; color: #1e293b; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; }
+        h1 small { font-size: 0.85rem; font-weight: normal; background: #eef2ff; color: #1e40af; padding: 6px 14px; border-radius: 40px; letter-spacing: 0.3px; }
+        .sub { color: #475569; margin-bottom: 20px; border-left: 4px solid #3b82f6; padding-left: 16px; font-size: 0.9rem; background: #f8fafc; border-radius: 12px; }
+        .toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; background: #f1f5f9; padding: 10px 20px; border-radius: 60px; }
+        .file-zone { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+        .upload-btn { background: #1e293b; color: white; border: none; padding: 8px 20px; border-radius: 40px; font-size: 0.85rem; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: 0.2s; }
+        .upload-btn:hover { background: #0f172a; }
+        .info-badge { background: #e2e8f0; padding: 6px 14px; border-radius: 40px; font-size: 0.75rem; color: #0f172a; }
+        .freight-global { background: #f1f5f9; padding: 16px 20px; border-radius: 24px; margin-bottom: 28px; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 24px; justify-content: space-between; border: 1px solid #e2e8f0; }
+        .freight-label { display: flex; flex-direction: column; gap: 8px; flex: 2; min-width: 200px; }
+        .freight-label span { font-weight: 600; color: #0f172a; font-size: 0.95rem; }
+        .freight-input { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+        .freight-input input { flex: 1; padding: 12px 16px; font-size: 1rem; border: 1px solid #cbd5e1; border-radius: 20px; background: white; transition: 0.2s; font-weight: 500; }
+        .freight-input input:focus { outline: none; border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,0.2); }
+        .total-freight-value { font-weight: 800; font-size: 1.4rem; background: #ffffff; padding: 0 12px; color: #0f172a; }
+        .sku-table-wrapper { overflow-x: auto; margin: 16px 0 20px 0; border-radius: 20px; border: 1px solid #e9eef3; background: white; }
+        .sku-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; min-width: 1200px; }
+        .sku-table th { background: #f8fafd; padding: 14px 10px; text-align: center; font-weight: 600; color: #1e293b; border-bottom: 1px solid #e2e8f0; font-size: 0.85rem; white-space: nowrap; }
+        .sku-table td { padding: 10px 6px; text-align: center; border-bottom: 1px solid #ecf3fa; vertical-align: middle; background-color: white; }
+        .sku-table input, .sku-table select { width: 100%; min-width: 80px; padding: 8px 6px; border: 1px solid #cbd5e1; border-radius: 14px; text-align: center; font-size: 0.8rem; transition: 0.15s; background: #ffffff; }
+        /* 为搜索输入框添加更宽的占位 */
+        .sku-table .sku-selector { min-width: 140px; text-align: left; padding-left: 12px; }
+        .sku-table input:focus { border-color: #3b82f6; outline: none; box-shadow: 0 0 0 2px #bfdbfe; }
+        .readonly-field { background: #f1f5f9; color: #0f3b5e; font-weight: 600; border-radius: 14px; padding: 8px 6px; text-align: center; font-size: 0.85rem; display: inline-block; width: 100%; }
+        .delete-btn { background: none; border: none; font-size: 1.3rem; cursor: pointer; color: #94a3b8; transition: 0.2s; padding: 6px 12px; border-radius: 30px; }
+        .delete-btn:hover { color: #dc2626; background: #fee2e2; }
+        .add-sku-btn { background: #3b82f6; border: none; color: white; font-weight: 600; padding: 12px 28px; border-radius: 40px; font-size: 0.9rem; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; margin-top: 8px; transition: 0.2s; border: 1px solid #2563eb; }
+        .add-sku-btn:hover { background: #2563eb; transform: translateY(-1px); }
+        .action-bar { display: flex; justify-content: flex-end; gap: 16px; margin: 8px 0 10px 0; flex-wrap: wrap; }
+        .footer-note { margin-top: 24px; background: #fefce8; padding: 12px 18px; border-radius: 20px; font-size: 0.8rem; color: #854d0e; border-left: 5px solid #eab308; }
+        @media (max-width: 700px) { .calculator-container { padding: 16px; } .freight-global { flex-direction: column; align-items: stretch; } .toolbar { flex-direction: column; align-items: stretch; border-radius: 24px; } }
+    </style>
+</head>
+<body>
+<div class="calculator-container">
+    <h1>
+        📦 头程计算器 · 单品头程分摊（箱规库支持）
+        <small>积材权重分配运费 → 单品头程成本</small>
+    </h1>
+    <div class="sub">
+        ✨ 支持上传「箱规.xlsx」自动更新SKU库 &nbsp;|&nbsp; 输入SKU或ASIN搜索，自动填充箱规数据 <br>
+        📌 所有输入框均可手动编辑，箱数需手动填写，分摊结果实时计算。
+    </div>
+
+    <!-- 全局共享的 datalist（用于搜索下拉） -->
+    <datalist id="skuDatalist"></datalist>
+
+    <div class="toolbar">
+        <div class="file-zone">
+            <button type="button" id="uploadExcelBtn" class="upload-btn">📂 上传箱规Excel (xlsx)</button>
+	    <button type="button" id="downloadTemplateBtn" class="upload-btn">📥 下载箱规模板</button>
+            <span class="info-badge" id="libraryCountBadge">箱规库: 0个SKU</span>
+        </div>
+        <div class="info-badge">
+            💡 提示: 上传后自动更新下拉选项，已存在的SKU行会保留原有选中项(若匹配不到则重置)。
+        </div>
+    </div>
+
+    <div class="freight-global">
+        <div class="freight-label">
+            <span>🚢 总头程运费 (整体货件) </span>
+            <div class="freight-input">
+                <span style="font-weight:500;">¥</span>
+                <input type="number" id="totalFreight" value="5000" step="100" placeholder="输入总运费">
+                <span class="note-badge">按各SKU总积材权重分摊</span>
+            </div>
+        </div>
+        <div class="total-freight-value">
+            💰 分摊总额: <span id="allocatedSum">0.00</span> ¥
+        </div>
+    </div>
+
+    <div class="sku-table-wrapper">
+        <table class="sku-table" id="skuTable">
+            <thead>
+                <tr>
+                    <th>SKU / ASIN (搜索)</th>
+                    <th>箱数<br><span style="font-weight:normal;">(Cartons)</span></th>
+                    <th>长(cm)<br><span style="font-weight:normal;">Length</span></th>
+                    <th>宽(cm)<br><span style="font-weight:normal;">Width</span></th>
+                    <th>高(cm)<br><span style="font-weight:normal;">Height</span></th>
+                    <th>重量(kg/箱)<br><span style="font-weight:normal;">Weight per ctn</span></th>
+                    <th>每箱数量(件)<br><span style="font-weight:normal;">Qty per ctn</span></th>
+                    <th>积材重<br><span style="font-weight:normal;">(单箱)</span></th>
+                    <th>单个商品头程(¥)<br><span style="font-weight:normal;">每件运费</span></th>
+                    <th style="width:70px">操作</th>
+                </tr>
+            </thead>
+            <tbody id="skuTbody">
+            </tbody>
+        </table>
+    </div>
+    <div class="action-bar">
+        <button class="add-sku-btn" id="addSkuBtn">+ 增加 SKU (空行)</button>
+    </div>
+    <div class="footer-note">
+        💡 说明：<br>
+        • <strong>箱规库</strong>：程序启动会尝试加载根目录「箱规.xlsx」，若无则使用内置范例库。可手动上传覆盖。<br>
+        • <strong>搜索方式</strong>：在输入框中输入 SKU 或 ASIN 即可实时筛选，点击匹配项自动填充尺寸/重量/每箱数量。<br>
+        • 积材重(单箱) = 长×宽×高×重量 ; 总积材权重 = 单箱积材重 × 箱数。<br>
+        • 单个商品头程成本 = (总运费 × 该SKU权重占比) ÷ (箱数×每箱数量)。<br>
+        • 所有单元格支持手动编辑，修改后自动重算。至少保留一行，不可全部删除。
+    </div>
+</div>
+<script>
+(function() {
+    // ---------- 全局变量 ----------
+    let skuLibrary = [];        // [{ skuName, asin, length, width, height, weightPerCtn, qtyPerCtn }]
+    const tbody = document.getElementById('skuTbody');
+    const totalFreightInput = document.getElementById('totalFreight');
+    const allocatedSumSpan = document.getElementById('allocatedSum');
+    const libraryCountBadge = document.getElementById('libraryCountBadge');
+    const datalist = document.getElementById('skuDatalist');
+
+    // 更新库显示数量 + 刷新datalist
+    function updateLibraryAndDatalist() {
+        libraryCountBadge.innerText = `箱规库: ${skuLibrary.length}个SKU`;
+        refreshDatalist();
+    }
+
+    // 刷新全局datalist选项
+    function refreshDatalist() {
+        let html = '';
+        skuLibrary.forEach(item => {
+            const label = item.asin ? `${item.skuName} (${item.asin})` : item.skuName;
+            html += `<option value="${escapeHtml(item.skuName)}" label="${escapeHtml(label)}"></option>`;
+        });
+        datalist.innerHTML = html;
+    }
+
+    // 计算单箱积材重
+    function computeVolumeWeight(length, width, height, weight) {
+        const l = parseFloat(length) || 0;
+        const w = parseFloat(width) || 0;
+        const h = parseFloat(height) || 0;
+        const wt = parseFloat(weight) || 0;
+        return l * w * h * wt;
+    }
+
+    // 获取总运费
+    function getTotalFreight() {
+        let val = parseFloat(totalFreightInput.value);
+        return isNaN(val) ? 0 : val;
+    }
+
+    // 从行提取数据
+    function extractRowData(row) {
+        const cartonInput = row.querySelector('.carton-qty');
+        const lengthInput = row.querySelector('.length-val');
+        const widthInput = row.querySelector('.width-val');
+        const heightInput = row.querySelector('.height-val');
+        const weightInput = row.querySelector('.weight-val');
+        const qtyInput = row.querySelector('.qty-per-carton');
+
+        let cartonQty = parseFloat(cartonInput?.value) || 0;
+        if (cartonQty < 0) cartonQty = 0;
+        const lengthVal = parseFloat(lengthInput?.value) || 0;
+        const widthVal = parseFloat(widthInput?.value) || 0;
+        const heightVal = parseFloat(heightInput?.value) || 0;
+        const weightVal = parseFloat(weightInput?.value) || 0;
+        let qtyPerCarton = parseFloat(qtyInput?.value) || 0;
+        if (qtyPerCarton < 0) qtyPerCarton = 0;
+
+        const volWeight = computeVolumeWeight(lengthVal, widthVal, heightVal, weightVal);
+        const totalWeightFactor = volWeight * cartonQty;
+        return { cartonQty, volWeight, totalWeightFactor, qtyPerCarton, lengthVal, widthVal, heightVal, weightVal };
+    }
+
+    // 全局重算
+    function recalcAll() {
+        const rows = tbody.querySelectorAll('tr');
+        if (rows.length === 0) return;
+        let rowsData = [];
+        let totalWeightSum = 0;
+
+        for (let i = 0; i < rows.length; i++) {
+            const row = rows[i];
+            const data = extractRowData(row);
+            const volWeightSpan = row.querySelector('.vol-weight-val');
+            if (volWeightSpan) volWeightSpan.innerText = data.volWeight.toFixed(2);
+            rowsData.push({ row, totalFactor: data.totalWeightFactor, cartonQty: data.cartonQty, qtyPerCarton: data.qtyPerCarton });
+            totalWeightSum += data.totalWeightFactor;
+        }
+
+        const totalFreight = getTotalFreight();
+        let allocatedTotalSum = 0;
+
+        for (let i = 0; i < rowsData.length; i++) {
+            const item = rowsData[i];
+            let skuTotalHeadCost = 0;
+            if (totalWeightSum > 0 && totalFreight > 0 && item.totalFactor > 0) {
+                skuTotalHeadCost = totalFreight * (item.totalFactor / totalWeightSum);
+            }
+            skuTotalHeadCost = parseFloat(skuTotalHeadCost.toFixed(4));
+            allocatedTotalSum += skuTotalHeadCost;
+
+            let perUnitCost = 0;
+            const totalUnits = item.cartonQty * item.qtyPerCarton;
+            if (totalUnits > 0 && skuTotalHeadCost > 0) {
+                perUnitCost = skuTotalHeadCost / totalUnits;
+            }
+            perUnitCost = parseFloat(perUnitCost.toFixed(4));
+            const displayPerUnit = perUnitCost.toFixed(2);
+            const perUnitSpan = item.row.querySelector('.head-cost-val');
+            if (perUnitSpan) perUnitSpan.innerText = displayPerUnit;
+        }
+        allocatedSumSpan.innerText = allocatedTotalSum.toFixed(2);
+    }
+
+    function handleInputChange() { recalcAll(); }
+
+    // 删除行
+    function handleDeleteClick(e) {
+        const btn = e.currentTarget;
+        const row = btn.closest('tr');
+        if (row && tbody.children.length > 1) {
+            row.remove();
+            recalcAll();
+        } else if (row && tbody.children.length === 1) {
+            alert('至少保留一个SKU，无法删除。如需清空可修改参数或重置箱数。');
+        }
+    }
+
+    // 设置行内某类input的值
+    function setInputValue(row, selector, val) {
+        const input = row.querySelector(selector);
+        if (input) input.value = val;
+    }
+
+    // 根据SKU名称填充行数据（不覆盖箱数）
+    function fillRowBySkuName(row, skuName) {
+        const item = skuLibrary.find(it => it.skuName === skuName);
+        if (!item) return false;
+        setInputValue(row, '.length-val', item.length);
+        setInputValue(row, '.width-val', item.width);
+        setInputValue(row, '.height-val', item.height);
+        setInputValue(row, '.weight-val', item.weightPerCtn);
+        setInputValue(row, '.qty-per-carton', item.qtyPerCtn);
+        recalcAll();
+        return true;
+    }
+
+    // 处理SKU搜索框的变更事件（用户选择或输入）
+    function handleSkuChange(e) {
+        const input = e.currentTarget;
+        const row = input.closest('tr');
+        const val = input.value.trim();
+        if (!val) {
+            // 如果清空，清空尺寸和箱规（但箱数保留）
+            setInputValue(row, '.length-val', 0);
+            setInputValue(row, '.width-val', 0);
+            setInputValue(row, '.height-val', 0);
+            setInputValue(row, '.weight-val', 0);
+            setInputValue(row, '.qty-per-carton', 0);
+            recalcAll();
+            return;
+        }
+
+        // 先尝试按SKU名称精确匹配
+        let found = skuLibrary.find(it => it.skuName === val);
+        if (found) {
+            fillRowBySkuName(row, val);
+            return;
+        }
+
+        // 再尝试按ASIN精确匹配（如果存在）
+        found = skuLibrary.find(it => it.asin && it.asin === val);
+        if (found) {
+            // 将输入框的值改为SKU名称，方便后续显示
+            input.value = found.skuName;
+            fillRowBySkuName(row, found.skuName);
+            return;
+        }
+
+        // 都没有匹配，不清除原有数据（可能用户正在输入）
+        // 但可以给出提示（可选），这里保持沉默
+    }
+
+    // 创建空行（所有字段为0，搜索框为空）
+    function createEmptySkuRow() {
+        const tr = document.createElement('tr');
+
+        // SKU搜索列
+        const tdSku = document.createElement('td');
+        const skuInput = document.createElement('input');
+        skuInput.type = 'text';
+        skuInput.classList.add('sku-selector');
+        skuInput.setAttribute('list', 'skuDatalist');
+        skuInput.setAttribute('placeholder', '搜索 SKU / ASIN');
+        skuInput.autocomplete = 'off';
+        tdSku.appendChild(skuInput);
+        tr.appendChild(tdSku);
+
+        // 箱数 input
+        const tdCarton = document.createElement('td');
+        const cartonInput = document.createElement('input');
+        cartonInput.type = 'number';
+        cartonInput.value = '0';
+        cartonInput.step = '1';
+        cartonInput.min = '0';
+        cartonInput.classList.add('carton-qty');
+        tdCarton.appendChild(cartonInput);
+        tr.appendChild(tdCarton);
+
+        // 长宽高重量每箱数量
+        const tdLen = createInputTd('number', '0', '0.1', 'length-val');
+        const tdWid = createInputTd('number', '0', '0.1', 'width-val');
+        const tdHei = createInputTd('number', '0', '0.1', 'height-val');
+        const tdWeight = createInputTd('number', '0', '0.1', 'weight-val');
+        const tdQty = createInputTd('number', '0', '1', 'qty-per-carton');
+        tr.appendChild(tdLen);
+        tr.appendChild(tdWid);
+        tr.appendChild(tdHei);
+        tr.appendChild(tdWeight);
+        tr.appendChild(tdQty);
+
+        // 积材重显示
+        const tdVol = document.createElement('td');
+        const volSpan = document.createElement('span');
+        volSpan.className = 'readonly-field vol-weight-val';
+        volSpan.innerText = '0.00';
+        tdVol.appendChild(volSpan);
+        tr.appendChild(tdVol);
+
+        // 单品头程显示
+        const tdHead = document.createElement('td');
+        const headSpan = document.createElement('span');
+        headSpan.className = 'readonly-field head-cost-val';
+        headSpan.innerText = '0.00';
+        tdHead.appendChild(headSpan);
+        tr.appendChild(tdHead);
+
+        // 删除按钮
+        const tdAction = document.createElement('td');
+        const delBtn = document.createElement('button');
+        delBtn.innerText = '🗑️';
+        delBtn.classList.add('delete-btn', 'delete-row-btn');
+        tdAction.appendChild(delBtn);
+        tr.appendChild(tdAction);
+
+        // 绑定事件
+        bindRowEvents(tr);
+        return tr;
+    }
+
+    function createInputTd(type, defaultValue, step, className) {
+        const td = document.createElement('td');
+        const input = document.createElement('input');
+        input.type = type;
+        input.value = defaultValue;
+        input.step = step;
+        input.min = '0';
+        input.classList.add(className);
+        td.appendChild(input);
+        return td;
+    }
+
+    // 绑定行内所有输入事件和删除
+    function bindRowEvents(row) {
+        // 所有输入框：触发重算
+        const inputs = row.querySelectorAll('input');
+        inputs.forEach(input => {
+            input.removeEventListener('input', handleInputChange);
+            input.addEventListener('input', handleInputChange);
+        });
+
+        // 搜索框特殊处理：change事件用于匹配SKU/ASIN
+        const skuInput = row.querySelector('.sku-selector');
+        if (skuInput) {
+            skuInput.removeEventListener('change', handleSkuChange);
+            skuInput.addEventListener('change', handleSkuChange);
+            // 同时如果用户选择了datalist选项，也会触发change，符合预期
+        }
+
+        // 删除按钮
+        const delBtn = row.querySelector('.delete-row-btn');
+        if (delBtn) {
+            delBtn.removeEventListener('click', handleDeleteClick);
+            delBtn.addEventListener('click', handleDeleteClick);
+        }
+    }
+
+    function bindAllRows() {
+        const rows = tbody.querySelectorAll('tr');
+        rows.forEach(row => bindRowEvents(row));
+    }
+
+    // 添加新行
+    function addEmptyRow() {
+        if (skuLibrary.length === 0) {
+            alert('箱规库为空，请先上传Excel或等待内置库加载完成后再添加SKU行。');
+            return;
+        }
+        const newRow = createEmptySkuRow();
+        tbody.appendChild(newRow);
+        // 绑定已经由createEmptySkuRow内部做了
+        recalcAll();
+    }
+
+    // ---------- 解析Excel并更新库 ----------
+    function parseExcelAndUpdateLibrary(dataBinary) {
+        const workbook = XLSX.read(dataBinary, { type: 'array' });
+        const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: "" });
+        if (!rows || rows.length < 2) {
+            alert('Excel至少包含两行数据（表头+数据）');
+            return false;
+        }
+        const newLibrary = [];
+        const header = rows[0];
+        const getColIndex = (keywords) => {
+            for (let i = 0; i < header.length; i++) {
+                const cell = String(header[i] || '').toLowerCase().replace(/\s/g, '');
+                for (let kw of keywords) {
+                    if (cell.includes(kw)) return i;
+                }
+            }
+            return -1;
+        };
+        const nameIdx = getColIndex(['品名', 'sku', '产品名']);
+        const asinIdx = getColIndex(['asin', 'ASIN']);
+        const lengthIdx = getColIndex(['长', 'length']);
+        const widthIdx = getColIndex(['宽', 'width']);
+        const heightIdx = getColIndex(['高', 'height']);
+        const weightIdx = getColIndex(['重量', 'weight']);
+        const qtyIdx = getColIndex(['每箱数量', '箱数量', '数量/箱', 'qtyper']);
+
+        if (nameIdx === -1) { alert('未找到“品名”列，请确保表头包含品名/长/宽/高/重量/每箱数量'); return false; }
+
+        for (let i = 1; i < rows.length; i++) {
+            const row = rows[i];
+            if (!row || row.length === 0) continue;
+            const skuName = row[nameIdx] ? String(row[nameIdx]).trim() : '';
+            if (skuName === '') continue;
+            const asin = (asinIdx !== -1 && row[asinIdx]) ? String(row[asinIdx]).trim() : '';
+            const lengthVal = parseFloat(row[lengthIdx]) || 0;
+            const widthVal = parseFloat(row[widthIdx]) || 0;
+            const heightVal = parseFloat(row[heightIdx]) || 0;
+            const weightVal = parseFloat(row[weightIdx]) || 0;
+            let qtyVal = parseFloat(row[qtyIdx]) || 0;
+            if (qtyVal <= 0) qtyVal = 0;
+            if (lengthVal > 0 && widthVal > 0 && heightVal > 0) {
+                newLibrary.push({
+                    skuName: skuName,
+                    asin: asin,
+                    length: lengthVal,
+                    width: widthVal,
+                    height: heightVal,
+                    weightPerCtn: weightVal,
+                    qtyPerCtn: qtyVal
+                });
+            } else {
+                console.warn(`跳过无效尺寸的SKU: ${skuName}`);
+            }
+        }
+
+        if (newLibrary.length === 0) {
+            alert('解析后无有效SKU数据，请检查列是否正确(长宽高>0)');
+            return false;
+        }
+
+        skuLibrary.length = 0;
+        skuLibrary.push(...newLibrary);
+        updateLibraryAndDatalist(); // 更新库显示和datalist
+
+        // 清空现有行的搜索框并重置尺寸（保留箱数？）
+        const rowsExisting = tbody.querySelectorAll('tr');
+        rowsExisting.forEach(row => {
+            const skuInput = row.querySelector('.sku-selector');
+            if (skuInput) {
+                skuInput.value = ''; // 清空搜索框
+            }
+            // 重置尺寸为0，因为库变了，原先的SKU可能不存在
+            setInputValue(row, '.length-val', 0);
+            setInputValue(row, '.width-val', 0);
+            setInputValue(row, '.height-val', 0);
+            setInputValue(row, '.weight-val', 0);
+            setInputValue(row, '.qty-per-carton', 0);
+        });
+        recalcAll();
+        return true;
+    }
+
+    // 加载内置默认箱规（带ASIN示例）
+function loadBuiltInLibrary() {
+    const builtIn = [
+        { skuName: "A07-Black", asin: "B0G3TY7FV5", length: 45, width: 40.5, height: 28, weightPerCtn: 13, qtyPerCtn: 50 },
+        { skuName: "A07-Purple", asin: "B0G3TYFG2C", length: 45, width: 40.5, height: 28, weightPerCtn: 13, qtyPerCtn: 50 },
+        { skuName: "AL-SJH", asin: "B0DGFZM6PQ", length: 50, width: 40, height: 25, weightPerCtn: 12, qtyPerCtn: 100 }
+    ];
+
+    skuLibrary.length = 0;          // 清空原有内置库，确保完全替换
+    skuLibrary.push(...builtIn);
+    updateLibraryAndDatalist();    // 更新界面及datalist
+}
+
+    // 初始化表格：只生成一行空行
+    function initEmptyTable() {
+        tbody.innerHTML = '';
+        const emptyRow = createEmptySkuRow();
+        tbody.appendChild(emptyRow);
+        // createEmptySkuRow已经绑定了事件
+        recalcAll();
+    }
+
+    // 尝试加载根目录箱规.xlsx
+    function tryFetchRootExcel() {
+        fetch('./箱规.xlsx')
+            .then(response => {
+                if (!response.ok) throw new Error('文件不存在');
+                return response.arrayBuffer();
+            })
+            .then(data => {
+                const success = parseExcelAndUpdateLibrary(new Uint8Array(data));
+                if (!success) throw new Error('解析失败');
+                console.log('✅ 成功加载根目录箱规.xlsx，库已更新');
+                // 刷新datalist（已在解析中更新）
+            })
+            .catch(err => {
+                console.warn('未找到根目录箱规.xlsx，使用内置箱规库', err);
+                loadBuiltInLibrary();
+                // 刷新现有行（此时空行的搜索框获得新datalist，但无填充）
+                recalcAll();
+            });
+    }
+
+    // 手动上传
+    function setupUpload() {
+        const uploadBtn = document.getElementById('uploadExcelBtn');
+        const fileInput = document.createElement('input');
+        fileInput.type = 'file';
+        fileInput.accept = '.xlsx, .xls';
+        fileInput.style.display = 'none';
+        document.body.appendChild(fileInput);
+
+        uploadBtn.addEventListener('click', () => {
+            fileInput.value = '';
+            fileInput.click();
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                const data = new Uint8Array(evt.target.result);
+                const success = parseExcelAndUpdateLibrary(data);
+                if (success) {
+                    alert(`箱规导入成功，共 ${skuLibrary.length} 个SKU，下拉选项已更新。`);
+                } else {
+                    alert('解析失败，请确保表头包含：品名、长(cm)、宽(cm)、高(cm)、重量(kg)、每箱数量(件)，可选ASIN列。');
+                }
+            };
+            reader.readAsArrayBuffer(file);
+            fileInput.value = '';
+        });
+    }
+
+    // 启动
+function downloadTemplate() {
+    // 示例数据（与您提供的完全一致）
+    const data = [
+        ['品名', 'ASIN', '长(cm)', '宽(cm)', '高(cm)', '重量(kg)', '每箱数量(件)'],
+        ['A07-Black', 'B0G3TY7FV5', 45, 40.5, 28, 13, 50],
+        ['A07-Purple', 'B0G3TYFG2C', 45, 40.5, 28, 13, 50],
+        ['AL-SJH', 'B0DGFZM6PQ', 50, 40, 25, 12, 100]
+    ];
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet(data);
+
+    // ⬇️ 新增：固定所有列宽为 15
+    ws['!cols'] = data[0].map(() => ({ wch: 15 }));
+
+    XLSX.utils.book_append_sheet(wb, ws, '箱规');
+    const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    const blob = new Blob([wbout], { type: 'application/octet-stream' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = '箱规.xlsx';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(link.href);
+}
+    function init() {
+        setupUpload();
+        document.getElementById('addSkuBtn').addEventListener('click', () => addEmptyRow());
+        totalFreightInput.addEventListener('input', () => recalcAll());
+        initEmptyTable();
+        tryFetchRootExcel();
+	document.getElementById('downloadTemplateBtn').addEventListener('click', downloadTemplate);
+    }
+
+    function escapeHtml(str) {
+        if (!str) return '';
+        return str.replace(/[&<>]/g, function(m) {
+            if (m === '&') return '&amp;';
+            if (m === '<') return '&lt;';
+            if (m === '>') return '&gt;';
+            return m;
+        });
+    }
+
+    init();
+})();
+</script>
+</body>
+</html>
